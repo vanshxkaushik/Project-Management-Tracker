@@ -1,7 +1,5 @@
-const {teams, statuses, riskStatuses, severities, testStatuses} = options;
 const maxBodyBytes = 400_000;
 const historyPageSize = 20;
-const seedJson = JSON.stringify(seed);
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = (value, limit = 500) => typeof value === 'string' && value.length <= limit;
@@ -20,17 +18,6 @@ function matches(value, fields) {
     Object.entries(fields).every(([key, validate]) => Object.hasOwn(value, key) && validate(value[key]));
 }
 
-const taskFields = {
-  id:taskId, title:value => required(value, 100), owner:value => teams.includes(value),
-  week:value => [1, 2, 3, 4].includes(value), due:validDate, status:value => statuses.includes(value),
-  dependency:value => value === '' || taskId(value), notes:text
-};
-const riskFields = {
-  id:riskId, type:value => ['Risk', 'Issue'].includes(value), title:value => required(value, 100),
-  owner:value => teams.includes(value), severity:value => severities.includes(value),
-  status:value => riskStatuses.includes(value), impact:required, response:required
-};
-
 function dependenciesAreValid(tasks) {
   const dependencies = new Map(tasks.map(({id, dependency}) => [id, dependency]));
   if (dependencies.size !== tasks.length) return false;
@@ -48,7 +35,7 @@ function dependenciesAreValid(tasks) {
   return true;
 }
 
-function validTests(tests) {
+function validTests(tests, seed, testStatuses) {
   return Array.isArray(tests) && tests.length === seed.tests.length &&
     tests.every((test, index) => {
       const expected = seed.tests[index];
@@ -60,13 +47,23 @@ function validTests(tests) {
     });
 }
 
-function validProject(state) {
+function validProject(state, seed, {teams, statuses, riskStatuses, severities, testStatuses}) {
+  const taskFields = {
+    id:taskId, title:value => required(value, 100), owner:value => teams.includes(value),
+    week:value => [1, 2, 3, 4].includes(value), due:validDate, status:value => statuses.includes(value),
+    dependency:value => value === '' || taskId(value), notes:text
+  };
+  const riskFields = {
+    id:riskId, type:value => ['Risk', 'Issue'].includes(value), title:value => required(value, 100),
+    owner:value => teams.includes(value), severity:value => severities.includes(value),
+    status:value => riskStatuses.includes(value), impact:required, response:required
+  };
   return matches(state, {
     tasks:tasks => Array.isArray(tasks) && tasks.every(task => matches(task, taskFields)) &&
       dependenciesAreValid(tasks),
     risks:risks => Array.isArray(risks) && risks.every(risk => matches(risk, riskFields)) &&
       new Set(risks.map(risk => risk.id)).size === risks.length,
-    tests:validTests,
+    tests:tests => validTests(tests, seed, testStatuses),
     report:required,
     approval:value => value === 'Pending' ||
       (value === 'Approved' && Array.isArray(state.tests) && state.tests.every(test => test?.status === 'Pass'))
@@ -87,12 +84,12 @@ function accessFor(request, env) {
   return {signedIn, canEdit};
 }
 
-async function readProject(db) {
+async function readProject(db, seed) {
   const read = () => db.prepare('SELECT revision, data FROM project_state WHERE id = 1').first();
   const existing = await read();
   if (existing) return existing;
   await db.prepare('INSERT INTO project_state (id, revision, data) VALUES (1, 1, ?) ON CONFLICT(id) DO NOTHING')
-    .bind(seedJson).run();
+    .bind(JSON.stringify(seed)).run();
   return read();
 }
 
@@ -119,11 +116,10 @@ async function readBody(request) {
   }
 }
 
-async function projectApi(request, env, url) {
-  const access = accessFor(request, env);
+async function projectApi(request, url, {store, access, seed, options}) {
   if (request.method === 'GET') {
-    const {revision, data} = await readProject(env.DB);
-    return json({revision, state:JSON.parse(data), ...access});
+    const {revision, state} = await store.read();
+    return json({revision, state, ...access});
   }
   if (request.method !== 'PUT') {
     return json({error:'Method not allowed.'}, 405, {Allow:'GET, PUT'});
@@ -136,15 +132,22 @@ async function projectApi(request, env, url) {
     return json({error:'Expected a JSON request.'}, 415);
   }
   const body = await readBody(request);
-  if (!Number.isSafeInteger(body?.revision) || body.revision < 1 || !validProject(body.state)) {
+  if (!Number.isSafeInteger(body?.revision) || body.revision < 1 || !validProject(body.state, seed, options)) {
     return json({error:'The project data is invalid or too large.'}, 400);
   }
 
-  const data = JSON.stringify(body.state);
+  if (!(await store.save(body.revision, body.state))) {
+    return json({error:'The shared project changed. Close the editor and refresh before trying again.'}, 409);
+  }
+  return json({revision:body.revision + 1, state:body.state, ...access});
+}
+
+async function saveD1Project(db, revision, state) {
+  const data = JSON.stringify(state);
   // Both statements use the same revision inside one D1 transaction. A stale
   // save matches neither statement, so it cannot leave a history entry.
-  const [, {meta}] = await env.DB.batch([
-    env.DB.prepare(`
+  const [, {meta}] = await db.batch([
+    db.prepare(`
       INSERT INTO task_status_history (task_id, revision, old_status, new_status, saved_at)
       SELECT old_task.value ->> '$.id', project.revision + 1,
              old_task.value ->> '$.status', new_task.value ->> '$.status',
@@ -155,36 +158,49 @@ async function projectApi(request, env, url) {
         ON (old_task.value ->> '$.id') = (new_task.value ->> '$.id')
       WHERE project.id = 1 AND project.revision = ?
         AND (old_task.value ->> '$.status') <> (new_task.value ->> '$.status')
-    `).bind(data, body.revision),
-    env.DB.prepare('UPDATE project_state SET data = ?, revision = revision + 1 WHERE id = 1 AND revision = ?')
-      .bind(data, body.revision)
+    `).bind(data, revision),
+    db.prepare('UPDATE project_state SET data = ?, revision = revision + 1 WHERE id = 1 AND revision = ?')
+      .bind(data, revision)
   ]);
-  if (meta.changes !== 1) {
-    return json({error:'The shared project changed. Close the editor and refresh before trying again.'}, 409);
-  }
-  return json({revision:body.revision + 1, state:body.state, ...access});
+  return meta.changes === 1;
 }
 
-async function taskHistoryApi(request, env, url) {
+async function readD1History(db, id, before, limit) {
+  const {results} = await db.prepare(`
+    SELECT revision, old_status, new_status, saved_at
+    FROM task_status_history
+    WHERE task_id = ? AND revision < ?
+    ORDER BY revision DESC
+    LIMIT ?
+  `).bind(id, before, limit).all();
+  return results;
+}
+
+function d1Store(db, seed) {
+  return {
+    async read() {
+      const {revision, data} = await readProject(db, seed);
+      return {revision, state:JSON.parse(data)};
+    },
+    save:(revision, state) => saveD1Project(db, revision, state),
+    history:(id, before, limit) => readD1History(db, id, before, limit)
+  };
+}
+
+async function taskHistoryApi(request, store, url) {
   if (request.method !== 'GET') return json({error:'Method not allowed.'}, 405, {Allow:'GET'});
   const id = url.searchParams.get('task');
   const before = Number(url.searchParams.get('before') ?? Number.MAX_SAFE_INTEGER);
   if (!taskId(id) || !Number.isSafeInteger(before) || before < 1) {
     return json({error:'Invalid task or history cursor.'}, 400);
   }
-  const {results} = await env.DB.prepare(`
-    SELECT revision, old_status, new_status, saved_at
-    FROM task_status_history
-    WHERE task_id = ? AND revision < ?
-    ORDER BY revision DESC
-    LIMIT ?
-  `).bind(id, before, historyPageSize + 1).all();
+  const results = await store.history(id, before, historyPageSize + 1);
   const changes = results.slice(0, historyPageSize);
   const nextBefore = results.length > historyPageSize ? changes.at(-1).revision : null;
   return json({task:id, changes, nextBefore});
 }
 
-function serveAsset(request, path) {
+function serveAsset(request, path, assets) {
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, {status:405});
   const name = path === '/' ? '/index.html' : path;
   if (!Object.hasOwn(assets, name)) return new Response('Not found', {status:404});
@@ -196,15 +212,21 @@ function serveAsset(request, path) {
   });
 }
 
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    try {
-      if (url.pathname === '/api/project') return await projectApi(request, env, url);
-      if (url.pathname === '/api/task-history') return await taskHistoryApi(request, env, url);
-      return serveAsset(request, url.pathname);
-    } catch {
-      return json({error:'Shared storage is temporarily unavailable.'}, 503);
+export function createProjectHandler({seed, options, assets = {}}) {
+  return {
+    async fetch(request, env) {
+      const url = new URL(request.url);
+      const store = env.PROJECT_STORE ?? d1Store(env.DB, seed);
+      try {
+        if (url.pathname === '/api/project') {
+          const access = env.PROJECT_ACCESS ?? accessFor(request, env);
+          return await projectApi(request, url, {store, access, seed, options});
+        }
+        if (url.pathname === '/api/task-history') return await taskHistoryApi(request, store, url);
+        return serveAsset(request, url.pathname, assets);
+      } catch {
+        return json({error:'Shared storage is temporarily unavailable.'}, 503);
+      }
     }
-  }
-};
+  };
+}

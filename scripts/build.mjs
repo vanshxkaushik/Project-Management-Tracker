@@ -15,9 +15,11 @@ const seed = JSON.parse(await readFile(new URL('../server/seed.json', import.met
 const source = await readFile(new URL('../server/project.js', import.meta.url), 'utf8');
 
 // Sites can deploy the client and API together as a single Worker ES module.
-const inputs = {assets:Object.fromEntries(entries), seed, options};
+const inputs = {siteAssets:Object.fromEntries(entries), siteSeed:seed, siteOptions:options};
 const declarations = Object.entries(inputs).map(([name, value]) => (
   `const ${name} = ${JSON.stringify(value)};`
 ));
 await mkdir(new URL('server/', clientRoot), {recursive:true});
-await writeFile(entrypoint, `${declarations.join('\n')}\n${source}`);
+await writeFile(entrypoint, `${declarations.join('\n')}\n${source}
+export default createProjectHandler({assets:siteAssets, seed:siteSeed, options:siteOptions});
+`);
