@@ -1,2 +1,7 @@
 /dist/server/
 /.local/
+/.vercel/
+/node_modules/
+/.env*
+
+.vercel

@@ -41,6 +41,7 @@ import {teams, statuses, riskStatuses, severities, testStatuses} from './project
   let canEdit = false;
   let signedIn = false;
   let previewEditorUrl = null;
+  let hostedSignInUrl = null;
   let loading = false;
   let loadFailed = false;
   let saving = false;
@@ -72,15 +73,18 @@ import {teams, statuses, riskStatuses, severities, testStatuses} from './project
       if (!response.ok) throw new Error('Could not load project');
       const project = await response.json();
       const editorUrl = response.headers.get('X-Warehouse-Local-Editor');
+      const hostedSignIn = response.headers.get('X-Warehouse-Editor-Sign-In');
       if (saving || dialog.open || project.revision < revision) return;
       const changed = !state || revision !== project.revision ||
-        canEdit !== project.canEdit || signedIn !== project.signedIn || previewEditorUrl !== editorUrl;
+        canEdit !== project.canEdit || signedIn !== project.signedIn ||
+        previewEditorUrl !== editorUrl || hostedSignInUrl !== hostedSignIn;
       if (changed) {
         state = project.state;
         revision = project.revision;
         canEdit = project.canEdit;
         signedIn = project.signedIn;
         previewEditorUrl = editorUrl;
+        hostedSignInUrl = hostedSignIn;
         render();
       }
     } catch {
@@ -394,11 +398,11 @@ ${state.report}`;
     document.querySelector('#crumb').textContent = pages[activePage];
     role.hidden = !state;
     role.textContent = canEdit ? 'Editor' : 'View only';
-    signIn.hidden = !state || signedIn;
+    signIn.hidden = !state || signedIn || hostedSignInUrl === 'disabled';
     signIn.textContent = previewEditorUrl ? 'Open local Editor' : 'Sign in to edit';
     signIn.href = previewEditorUrl
       ? `${previewEditorUrl}/${location.hash}`
-      : `/signin-with-chatgpt?return_to=${encodeURIComponent('/' + location.hash)}`;
+      : `${hostedSignInUrl || '/signin-with-chatgpt'}?return_to=${encodeURIComponent('/' + location.hash)}`;
     disposeWarehouseView?.();
     view.innerHTML = state ? renderers[activePage]() : loadFailed
       ? `<section class="panel panel-body sync-status"><p>The shared project could not be loaded.</p>${action('Try again','reload-project')}</section>`

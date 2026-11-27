@@ -1,0 +1,14 @@
+{
+  "name": "warehouse-pilot",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test": "node scripts/build.mjs && node --test tests/project.test.mjs"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.5.0"
+  }
+}

@@ -29,6 +29,16 @@ Follow the code in this order.
 
 The same Worker handles the browser requests in both environments. The preview uses local SQLite and a test identity. The [live site](https://warehouse-pilot-tracker.fahad-3100.chatgpt.site/) uses Cloudflare D1 and ChatGPT sign-in for editing.
 
+## Deploy on Vercel
+
+Import this repository in Vercel using the Other framework preset. The tracked Vercel configuration serves `dist/` and runs the API as Node.js functions.
+
+1. Connect a private Vercel Blob store to the project. This supplies `BLOB_READ_WRITE_TOKEN` or the Blob OIDC configuration.
+2. Add `PILOT_EDITOR_KEY` as a sensitive production environment variable. Use a randomly generated key of 32 to 256 characters.
+3. Deploy to production. Open **Sign in to edit** and enter the key. Visitors can view project data and status history without an account.
+
+Without a connected Blob store and editor key, the Vercel deployment displays the sample project in view-only mode. Vercel starts at the bundled sample data and saves its own project state and status history.
+
 ## Run the backend tests
 
 ```powershell
