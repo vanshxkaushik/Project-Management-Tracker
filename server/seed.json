@@ -1,0 +1,168 @@
+{
+  "tasks": [
+    {
+      "id": "WPT-001",
+      "title": "Confirm pilot scope and acceptance criteria",
+      "owner": "Project",
+      "week": 1,
+      "due": "2026-11-13",
+      "status": "Done",
+      "dependency": "",
+      "notes": "Agree on five sensors, one dashboard, and an alert within two minutes."
+    },
+    {
+      "id": "WPT-002",
+      "title": "Map sensor locations and Wi-Fi coverage",
+      "owner": "Operations",
+      "week": 1,
+      "due": "2026-11-13",
+      "status": "Done",
+      "dependency": "WPT-001",
+      "notes": "Confirm five storage points and network coverage."
+    },
+    {
+      "id": "WPT-003",
+      "title": "Set up the readings dashboard",
+      "owner": "Cloud",
+      "week": 2,
+      "due": "2026-11-19",
+      "status": "Done",
+      "dependency": "WPT-001",
+      "notes": "Show temperature, sensor ID, and last reading time."
+    },
+    {
+      "id": "WPT-004",
+      "title": "Configure the firmware test build",
+      "owner": "Firmware",
+      "week": 2,
+      "due": "2026-11-20",
+      "status": "Done",
+      "dependency": "WPT-002",
+      "notes": "Confirm device IDs and a one-minute reporting interval."
+    },
+    {
+      "id": "WPT-005",
+      "title": "Receive five pilot sensors",
+      "owner": "Hardware",
+      "week": 3,
+      "due": "2026-11-25",
+      "status": "Blocked",
+      "dependency": "",
+      "notes": "Baseline Nov 25. Supplier now expects delivery on Nov 30."
+    },
+    {
+      "id": "WPT-006",
+      "title": "Verify alerts with sample readings",
+      "owner": "QA",
+      "week": 3,
+      "due": "2026-11-27",
+      "status": "In progress",
+      "dependency": "WPT-003",
+      "notes": "Inject high readings and record delivery time for each alert."
+    },
+    {
+      "id": "WPT-007",
+      "title": "Prepare the device integration checklist",
+      "owner": "Firmware",
+      "week": 3,
+      "due": "2026-11-27",
+      "status": "In progress",
+      "dependency": "WPT-004",
+      "notes": "List setup steps and prepare a quick smoke test for arrival day."
+    },
+    {
+      "id": "WPT-008",
+      "title": "Run physical sensor validation",
+      "owner": "QA",
+      "week": 4,
+      "due": "2026-12-02",
+      "status": "Blocked",
+      "dependency": "WPT-005",
+      "notes": "Run after delivery. Confirm all five units report and devices recover after a disconnect."
+    },
+    {
+      "id": "WPT-009",
+      "title": "Run warehouse pilot demo",
+      "owner": "Operations",
+      "week": 4,
+      "due": "2026-12-04",
+      "status": "To do",
+      "dependency": "WPT-008",
+      "notes": "Walk through live readings and have the warehouse manager acknowledge an alert."
+    },
+    {
+      "id": "WPT-010",
+      "title": "Record final acceptance and handoff",
+      "owner": "Project",
+      "week": 4,
+      "due": "2026-12-04",
+      "status": "To do",
+      "dependency": "WPT-009",
+      "notes": "Capture approval and share the operating checklist."
+    }
+  ],
+  "risks": [
+    {
+      "id": "R-01",
+      "type": "Issue",
+      "title": "Sensor delivery is three working days late",
+      "owner": "Hardware",
+      "severity": "High",
+      "status": "Open",
+      "impact": "Physical validation is on hold. The December 4 pilot demo is at risk until QA confirms a revised test window.",
+      "response": "Test alerts with sample readings now. Confirm the Nov 30 delivery and reserve QA time for physical validation."
+    },
+    {
+      "id": "R-02",
+      "type": "Risk",
+      "title": "Wi-Fi coverage may drop in the storage aisles",
+      "owner": "Operations",
+      "severity": "Medium",
+      "status": "Monitoring",
+      "impact": "A disconnected sensor could leave the dashboard with stale readings.",
+      "response": "Verify the five locations with the installed units and test the offline indicator."
+    },
+    {
+      "id": "R-03",
+      "type": "Risk",
+      "title": "Alerts may be missed on a shift change",
+      "owner": "Operations",
+      "severity": "Medium",
+      "status": "Monitoring",
+      "impact": "The warehouse team may take longer to acknowledge a high reading.",
+      "response": "Agree on a primary and backup recipient and test both before handoff."
+    }
+  ],
+  "tests": [
+    {
+      "id": "T-01",
+      "title": "Normal reading reaches the dashboard",
+      "expected": "A sample reading shows the right sensor ID, value and timestamp.",
+      "status": "Pass",
+      "actual": "Sensor W05 showed 23°C with the expected timestamp using sample data."
+    },
+    {
+      "id": "T-02",
+      "title": "High temperature triggers an alert",
+      "expected": "A reading over 30°C sends a test alert within two minutes.",
+      "status": "Pending",
+      "actual": ""
+    },
+    {
+      "id": "T-03",
+      "title": "Offline sensor is visible",
+      "expected": "Dashboard flags a unit after five minutes without readings.",
+      "status": "Pending",
+      "actual": ""
+    },
+    {
+      "id": "T-04",
+      "title": "All five physical sensors report",
+      "expected": "Each installed sensor shows a fresh reading on the dashboard.",
+      "status": "Pending",
+      "actual": ""
+    }
+  ],
+  "report": "Keep the December 4 demo as a target. Confirm the revised delivery and the QA slot at the November 30 checkpoint before committing the date.",
+  "approval": "Pending"
+}
